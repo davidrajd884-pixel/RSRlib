@@ -1,24 +1,31 @@
 /**
- * RSRlib — Clean Borrowing History
+ * RSRlib — Async Borrowing History (Supabase PostgreSQL)
  */
 const HistoryModule = (() => {
   let currentUser = null;
+  let cachedTxns = [];
 
   function isStaff() {
     return currentUser && (currentUser.role === "admin" || currentUser.role === "librarian");
   }
 
+  async function refreshData() {
+    try {
+      cachedTxns = await DB.getTransactions(isStaff() ? null : currentUser.id);
+      render();
+    } catch (err) {
+      Utils.showToast(err.message, "error");
+    }
+  }
+
   function render() {
-    const db = Storage.getDB();
     const q = (document.getElementById("hist-search").value || "").trim().toLowerCase();
     const status = document.getElementById("hist-status").value;
-    const myId = currentUser.linkedId || (currentUser.role === "faculty" ? "FAC-01" : "STU-01");
 
-    const list = db.transactions.filter(t => {
-      if (!isStaff() && t.memberId !== myId) return false;
-      const book = db.books.find(b => b.id === t.bookId);
-      const member = Storage.getMemberById(db, t.memberId, t.memberType);
-      const mQ = !q || (book && book.title.toLowerCase().includes(q)) || (member && member.name.toLowerCase().includes(q));
+    const list = cachedTxns.filter(t => {
+      const mQ = !q ||
+        (t.book && t.book.title.toLowerCase().includes(q)) ||
+        (t.member && t.member.name.toLowerCase().includes(q));
       const mS = status === "ALL" || t.status === status;
       return mQ && mS;
     });
@@ -30,8 +37,6 @@ const HistoryModule = (() => {
     }
 
     tbody.innerHTML = list.map(t => {
-      const book = db.books.find(b => b.id === t.bookId);
-      const member = Storage.getMemberById(db, t.memberId, t.memberType);
       const late = t.status === "Issued" ? Utils.daysLate(t.dueDate) : 0;
       const badge = t.status === "Returned"
         ? `<span class="badge badge-success">Returned</span>`
@@ -41,8 +46,8 @@ const HistoryModule = (() => {
 
       return `
         <tr>
-          <td><strong>${Utils.escapeHtml(book?.title || t.bookId)}</strong></td>
-          <td>${Utils.escapeHtml(member?.name || t.memberId)}</td>
+          <td><strong>${Utils.escapeHtml(t.book?.title || `#${t.bookId}`)}</strong></td>
+          <td>${Utils.escapeHtml(t.member?.name || t.memberId)}</td>
           <td>${Utils.formatDate(t.issueDate)}</td>
           <td>${t.returnDate ? Utils.formatDate(t.returnDate) : Utils.formatDate(t.dueDate)}</td>
           <td>${badge}</td>
@@ -51,12 +56,12 @@ const HistoryModule = (() => {
     }).join("");
   }
 
-  function init(user) {
+  async function init(user) {
     currentUser = user;
     document.getElementById("hist-search-icon").innerHTML = Utils.Icons.search;
     document.getElementById("hist-search").addEventListener("input", render);
     document.getElementById("hist-status").addEventListener("change", render);
-    render();
+    await refreshData();
   }
 
   return { init };

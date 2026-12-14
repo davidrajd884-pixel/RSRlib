@@ -1,15 +1,16 @@
 /**
- * RSRlib — Clean Notifications
+ * RSRlib — Async Notifications (Supabase PostgreSQL)
  */
 const NotificationsModule = (() => {
   let currentUser = null;
+  let cachedNotifs = [];
 
   function isStaff() {
     return currentUser && (currentUser.role === "admin" || currentUser.role === "librarian");
   }
 
-  function syncUnreadBadge(db) {
-    const unread = db.notifications.filter(
+  function syncUnreadBadge(list) {
+    const unread = list.filter(
       n => !n.read && (n.targetRole === "all" || n.targetRole === currentUser.role || currentUser.role === "admin")
     ).length;
     document.querySelectorAll(".notif-dot").forEach(el => {
@@ -18,12 +19,20 @@ const NotificationsModule = (() => {
     });
   }
 
+  async function refreshData() {
+    try {
+      cachedNotifs = await DB.getNotifications(currentUser.id);
+      render();
+    } catch (err) {
+      Utils.showToast(err.message, "error");
+    }
+  }
+
   function render() {
-    const db = Storage.getDB();
-    syncUnreadBadge(db);
-    const list = db.notifications.filter(
+    const list = cachedNotifs.filter(
       n => n.targetRole === "all" || n.targetRole === currentUser.role || currentUser.role === "admin"
     );
+    syncUnreadBadge(list);
 
     const container = document.getElementById("notifs-list");
     if (!list.length) {
@@ -47,11 +56,10 @@ const NotificationsModule = (() => {
 
     container.querySelectorAll("[data-toggle-read]").forEach(btn => {
       btn.addEventListener("click", () => {
-        const freshDb = Storage.getDB();
-        const item = freshDb.notifications.find(x => x.id === btn.dataset.toggleRead);
+        const item = cachedNotifs.find(x => String(x.id) === btn.dataset.toggleRead);
         if (item) {
           item.read = !item.read;
-          Storage.saveDB(freshDb);
+          DB.setLocalReadId(currentUser.id, item.id, item.read);
           render();
         }
       });
@@ -85,30 +93,30 @@ const NotificationsModule = (() => {
       "440px"
     );
 
-    modal.querySelector("#send-notice-btn").addEventListener("click", () => {
+    modal.querySelector("#send-notice-btn").addEventListener("click", async () => {
       const title = document.getElementById("nf-title").value.trim();
       const message = document.getElementById("nf-msg").value.trim();
       if (!title || !message) {
         Utils.showToast("Title and message are required.", "error");
         return;
       }
-      const db = Storage.getDB();
-      db.notifications.unshift({
-        id: Storage.generateId("NTF"),
-        targetRole: document.getElementById("nf-target").value,
-        type: "info",
-        title, message,
-        createdAt: Utils.todayISO(),
-        read: false
-      });
-      Storage.saveDB(db);
-      Utils.closeModal();
-      Utils.showToast("Notice published!", "success");
-      render();
+      try {
+        await DB.createNotification({
+          targetRole: document.getElementById("nf-target").value,
+          title,
+          message,
+          type: "info"
+        });
+        Utils.closeModal();
+        Utils.showToast("Notice published!", "success");
+        await refreshData();
+      } catch (err) {
+        Utils.showToast(err.message, "error");
+      }
     });
   }
 
-  function init(user) {
+  async function init(user) {
     currentUser = user;
     const actionsEl = document.getElementById("page-header-actions");
     if (actionsEl) {
@@ -119,14 +127,15 @@ const NotificationsModule = (() => {
         </div>
       `;
       document.getElementById("mark-all-read-btn").addEventListener("click", () => {
-        const db = Storage.getDB();
-        db.notifications.forEach(n => { n.read = true; });
-        Storage.saveDB(db);
+        cachedNotifs.forEach(n => {
+          n.read = true;
+          DB.setLocalReadId(currentUser.id, n.id, true);
+        });
         render();
       });
       document.getElementById("new-notice-btn")?.addEventListener("click", openComposeModal);
     }
-    render();
+    await refreshData();
   }
 
   return { init };

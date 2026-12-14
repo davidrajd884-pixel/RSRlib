@@ -1,5 +1,5 @@
 /**
- * RSRlib — Clean App Shell, Role-Filtered Navigation, Logout & Theme Toggle
+ * RSRlib — Async App Shell, Role-Filtered Navigation, Logout & Theme Toggle
  */
 const AppShell = (() => {
   function initTheme() {
@@ -15,12 +15,8 @@ const AppShell = (() => {
     });
   }
 
-  function getNavItems(user, db) {
+  function getNavItems(user, unreadCount = 0) {
     const role = user.role;
-    const unreadNotifs = db.notifications.filter(
-      n => !n.read && (n.targetRole === "all" || n.targetRole === role || role === "admin")
-    ).length;
-
     const dashMap = {
       admin: { label: "Admin Dashboard", href: "admin-dashboard.html", page: "admin-dashboard" },
       librarian: { label: "Librarian Dashboard", href: "librarian-dashboard.html", page: "librarian-dashboard" },
@@ -50,7 +46,7 @@ const AppShell = (() => {
       {
         title: "Account",
         items: [
-          { label: "Notifications", href: "notifications.html", page: "notifications", icon: Utils.Icons.bell, badge: unreadNotifs || null },
+          { label: "Notifications", href: "notifications.html", page: "notifications", icon: Utils.Icons.bell, badge: unreadCount || null },
           ...(isStaff ? [
             { label: "Reports", href: "reports.html", page: "reports", icon: Utils.Icons.chart }
           ] : []),
@@ -60,12 +56,11 @@ const AppShell = (() => {
     ];
   }
 
-  function initApp({ pageId, pageTitle, pageSubtitle = "", allowedRoles = null }) {
+  async function initApp({ pageId, pageTitle, pageSubtitle = "", allowedRoles = null }) {
     initTheme();
-    const user = Auth.requireSession(allowedRoles);
+    const user = await Auth.requireSession(allowedRoles);
     if (!user) return null;
 
-    // Show feedback if redirected from an unauthorized page
     const params = new URLSearchParams(window.location.search);
     if (params.get("denied") === "1") {
       setTimeout(() => {
@@ -73,18 +68,23 @@ const AppShell = (() => {
       }, 150);
     }
 
-    const db = Storage.getDB();
+    let unreadCount = 0;
+    try {
+      const notifs = await DB.getNotifications(user.id);
+      unreadCount = notifs.filter(
+        n => !n.read && (n.targetRole === "all" || n.targetRole === user.role || user.role === "admin")
+      ).length;
+    } catch {
+      unreadCount = 0;
+    }
+
     const root = document.body.dataset.root || "..";
     const appShell = document.getElementById("app-shell");
     if (!appShell) return user;
 
     const existingMain = appShell.innerHTML;
-    const navSections = getNavItems(user, db);
+    const navSections = getNavItems(user, unreadCount);
     const theme = Storage.getTheme();
-
-    const unreadCount = db.notifications.filter(
-      n => !n.read && (n.targetRole === "all" || n.targetRole === user.role || user.role === "admin")
-    ).length;
 
     const navHtml = navSections.map(sec => `
       <div class="sidebar-section">${sec.title}</div>
@@ -184,7 +184,7 @@ const AppShell = (() => {
         confirmText: "Logout",
         danger: true
       });
-      if (ok) Auth.logout();
+      if (ok) await Auth.logout();
     };
 
     document.getElementById("mobile-menu-btn")?.addEventListener("click", () => toggleDrawer(true));

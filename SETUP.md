@@ -54,11 +54,13 @@ where email = 'faculty@rsr.edu';
 
 ---
 
-## Step 4: Get Your Project API Keys
-1. Go to **Project Settings -> API** (or **API Keys**).
-2. Copy:
-   - **Project URL** (`https://xxxxxxxx.supabase.co`)
-   - **Publishable Key** (`sb_publishable_...`)
+## Step 4: Get Your Project URL & Publishable Key
+1. **Find your Project URL** (any of these 3 ways):
+   - Click the **Connect** button at the top of your Supabase Dashboard (under **App Frameworks** / **Data API** you'll see `https://<your-project-id>.supabase.co`).
+   - Or open **Integrations -> Data API** (or **Project Settings -> Data API**) to copy the **URL**.
+   - Or look at your browser address bar when inside your project (`https://supabase.com/dashboard/project/<project-id>`) — your Project URL is `https://<project-id>.supabase.co`.
+2. **Find your Publishable Key**:
+   - Open **Project Settings -> API Keys** in the left sidebar and copy the **Publishable key** (`sb_publishable_...`, or legacy `anon` public key).
 3. Open `js/supabase-config.js` in `c:\rsrlib\js\supabase-config.js` and paste those values.
    > **Security Reminder:** Never put your `sb_secret_...` or `service_role` key into any HTML or JS file in `c:\rsrlib`.
 

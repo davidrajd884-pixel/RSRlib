@@ -1,5 +1,5 @@
 /**
- * RSRlib — Role-Based Authentication, Registration, Logout & Access Guards
+ * RSRlib — Role-Based Authentication, Registration, Logout & Access Guards (Supabase Auth)
  */
 const Auth = (() => {
   const ROLE_DASHBOARDS = {
@@ -19,102 +19,122 @@ const Auth = (() => {
     return prefix === ".." ? rel.replace(/^pages\//, "") : rel;
   }
 
-  function login(email, password) {
-    const db = Storage.getDB();
-    const user = db.users.find(
-      u => u.email.toLowerCase() === String(email).trim().toLowerCase() && u.password === password
-    );
-    if (!user) {
-      return { ok: false, error: "Invalid email or password." };
+  async function login(email, password, expectedRole = null) {
+    const sb = SB.getClient();
+    if (!sb) return { ok: false, error: "Supabase client failed to load. Check network connection." };
+
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: String(email).trim(),
+      password
+    });
+
+    if (error || !data.user) {
+      return { ok: false, error: error?.message || "Invalid email or password." };
     }
-    Storage.setSession(user);
-    return { ok: true, user };
+
+    try {
+      const profile = await DB.getProfileById(data.user.id);
+      if (!profile) {
+        await sb.auth.signOut();
+        return { ok: false, error: "User profile not found in database." };
+      }
+      if (profile.status === "Suspended") {
+        await sb.auth.signOut();
+        return { ok: false, error: "This account is suspended. Contact the library admin." };
+      }
+      if (expectedRole && profile.role !== expectedRole) {
+        await sb.auth.signOut();
+        Storage.setSession(null);
+        return {
+          ok: false,
+          error: `Role mismatch: this account belongs to ${profile.role}, not ${expectedRole}.`
+        };
+      }
+
+      Storage.setSession(profile);
+      return { ok: true, user: profile };
+    } catch (err) {
+      await sb.auth.signOut();
+      return { ok: false, error: err.message || "Failed to load user profile." };
+    }
   }
 
-  function register({ name, email, password, role, department, code, phone }) {
-    // Public registration only permits Student or Faculty roles for security
+  async function register({ name, email, password, role, department, code, phone }) {
+    const sb = SB.getClient();
+    if (!sb) return { ok: false, error: "Supabase client failed to load." };
+
     const safeRole = role === "faculty" ? "faculty" : "student";
-    const db = Storage.getDB();
-    const cleanEmail = String(email).trim().toLowerCase();
-    if (db.users.some(u => u.email.toLowerCase() === cleanEmail)) {
-      return { ok: false, error: "An account with this email already exists." };
-    }
-
-    let linkedId = null;
-    if (safeRole === "student") {
-      linkedId = Storage.generateId("STU");
-      db.students.unshift({
-        id: linkedId,
-        rollNo: code || `25RSR1A${Math.floor(1000 + Math.random() * 8999)}`,
-        name: name.trim(),
-        email: cleanEmail,
-        phone: phone || "",
-        department: department || "CSE",
-        year: "1st Year",
-        semester: "Sem 1",
-        status: "Active",
-        maxBooks: db.settings.studentMaxBooks || 4,
-        joinedAt: Utils.todayISO()
-      });
-    } else {
-      linkedId = Storage.generateId("FAC");
-      db.faculty.unshift({
-        id: linkedId,
-        empId: code || `RSR-FAC-${Math.floor(200 + Math.random() * 799)}`,
-        name: name.trim(),
-        email: cleanEmail,
-        phone: phone || "",
-        department: department || "CSE",
-        designation: "Faculty",
-        specialization: "Computer Science",
-        status: "Active",
-        maxBooks: db.settings.facultyMaxBooks || 8,
-        joinedAt: Utils.todayISO()
-      });
-    }
-
-    const newUser = {
-      id: Storage.generateId("USR"),
-      name: name.trim(),
-      email: cleanEmail,
+    const { data, error } = await sb.auth.signUp({
+      email: String(email).trim(),
       password,
-      role: safeRole,
-      department: department || "CSE",
-      code: code || linkedId,
-      phone: phone || "",
-      linkedId
-    };
+      options: {
+        data: {
+          full_name: name.trim(),
+          role: safeRole,
+          member_code: code.trim(),
+          department: department || "CSE"
+        }
+      }
+    });
 
-    db.users.push(newUser);
-    Storage.saveDB(db);
-    Storage.setSession(newUser);
-    return { ok: true, user: newUser };
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+
+    // If Supabase email confirmation is enabled, session is null until verified
+    if (!data.session) {
+      return { ok: true, needsConfirmation: true, user: null };
+    }
+
+    try {
+      if (phone) {
+        await DB.updateProfile(data.user.id, { phone });
+      }
+      const profile = await DB.getProfileById(data.user.id);
+      Storage.setSession(profile);
+      return { ok: true, needsConfirmation: false, user: profile };
+    } catch (err) {
+      return { ok: false, error: err.message || "Profile setup failed." };
+    }
   }
 
-  function logout() {
+  async function logout() {
+    const sb = SB.getClient();
+    if (sb) {
+      try { await sb.auth.signOut(); } catch {}
+    }
     Storage.setSession(null);
     const prefix = getRootPrefix();
     window.location.href = `${prefix}/auth.html?loggedout=1`;
   }
 
-  /**
-   * Enforces authentication and role-based access control (RBAC) on every protected page.
-   * Redirects unauthenticated users to auth.html, and unauthorized roles to their own dashboard.
-   */
-  function requireSession(allowedRolesParam) {
-    const prefix = getRootPrefix();
-    const session = Storage.getSession();
-
-    if (!session) {
-      window.location.href = `${prefix}/auth.html?auth=required`;
+  async function getActiveUser() {
+    const sb = SB.getClient();
+    if (!sb) return null;
+    const { data: { user } } = await sb.auth.getUser();
+    if (!user) {
+      Storage.setSession(null);
       return null;
     }
+    try {
+      const profile = await DB.getProfileById(user.id);
+      if (!profile || profile.status === "Suspended") {
+        await sb.auth.signOut();
+        Storage.setSession(null);
+        return null;
+      }
+      Storage.setSession(profile);
+      return profile;
+    } catch {
+      return null;
+    }
+  }
 
-    // Verify session user still exists in persistent store
-    const db = Storage.getDB();
-    const validUser = db.users.find(u => u.id === session.id && u.role === session.role);
-    if (!validUser) {
-      Storage.setSession(null);
+  async function requireSession(allowedRolesParam) {
+    const prefix = getRootPrefix();
+    const user = await getActiveUser();
+
+    if (!user) {
       window.location.href = `${prefix}/auth.html?auth=required`;
       return null;
     }
@@ -122,19 +142,19 @@ const Auth = (() => {
     const attrRoles = document.body.dataset.allowedRoles;
     const allowedRoles = allowedRolesParam || (attrRoles ? attrRoles.split(",").map(r => r.trim()) : null);
 
-    if (allowedRoles && allowedRoles.length && !allowedRoles.includes(validUser.role)) {
-      const targetDash = getDashboardPath(validUser.role);
-      window.location.href = `${targetDash}?denied=1`;
+    if (allowedRoles && allowedRoles.length && !allowedRoles.includes(user.role)) {
+      window.location.href = `${getDashboardPath(user.role)}?denied=1`;
       return null;
     }
 
-    return validUser;
+    return user;
   }
 
   return {
     login,
     register,
     logout,
+    getActiveUser,
     requireSession,
     getDashboardPath
   };

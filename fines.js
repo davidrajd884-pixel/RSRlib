@@ -1,32 +1,47 @@
 /**
- * RSRlib — Clean Fines & Payment Records
+ * RSRlib — Async Fines & Payment Records (Supabase PostgreSQL)
  */
 const FinesModule = (() => {
   let currentUser = null;
+  let cachedTxns = [];
+  let cachedFines = [];
+  let cachedSettings = { finePerDay: 5, currency: "₹" };
 
   function isStaff() {
     return currentUser && (currentUser.role === "admin" || currentUser.role === "librarian");
   }
 
-  function render() {
-    const db = Storage.getDB();
-    const rate = db.settings.finePerDay || 5;
-    const currency = db.settings.currency || "₹";
+  async function refreshData() {
+    try {
+      const targetId = isStaff() ? null : currentUser.id;
+      const [txns, fines, settings] = await Promise.all([
+        DB.getTransactions(targetId),
+        DB.getFines(targetId),
+        DB.getSettings()
+      ]);
+      cachedTxns = txns;
+      cachedFines = fines;
+      cachedSettings = settings;
+      render();
+    } catch (err) {
+      Utils.showToast(err.message, "error");
+    }
+  }
 
-    const liveOverdue = db.transactions
+  function render() {
+    const rate = cachedSettings.finePerDay || 5;
+    const currency = cachedSettings.currency || "₹";
+
+    const liveOverdue = cachedTxns
       .filter(t => t.status === "Issued" && Utils.daysLate(t.dueDate) > 0)
-      .filter(t => isStaff() || t.memberId === currentUser.linkedId)
       .map(t => ({
         txn: t,
         late: Utils.daysLate(t.dueDate),
-        amount: Utils.daysLate(t.dueDate) * rate,
-        book: db.books.find(b => b.id === t.bookId),
-        member: Storage.getMemberById(db, t.memberId, t.memberType)
+        amount: Utils.daysLate(t.dueDate) * rate
       }));
 
-    const ledgerFines = db.fines.filter(f => isStaff() || f.memberId === currentUser.linkedId);
-    const totalCollected = ledgerFines.filter(f => f.status === "Paid").reduce((s, f) => s + f.amount, 0);
-    const totalUnpaid = ledgerFines.filter(f => f.status === "Unpaid").reduce((s, f) => s + f.amount, 0);
+    const totalCollected = cachedFines.filter(f => f.status === "Paid").reduce((s, f) => s + f.amount, 0);
+    const totalUnpaid = cachedFines.filter(f => f.status === "Unpaid").reduce((s, f) => s + f.amount, 0);
     const totalLive = liveOverdue.reduce((s, o) => s + o.amount, 0);
 
     document.getElementById("fines-stats").innerHTML = `
@@ -47,15 +62,15 @@ const FinesModule = (() => {
     const liveTbody = document.getElementById("live-fines-tbody");
     liveTbody.innerHTML = liveOverdue.length ? liveOverdue.map(o => `
       <tr>
-        <td><strong>${Utils.escapeHtml(o.book?.title || o.txn.bookId)}</strong></td>
-        <td>${Utils.escapeHtml(o.member?.name || o.txn.memberId)}</td>
+        <td><strong>${Utils.escapeHtml(o.txn.book?.title || `#${o.txn.bookId}`)}</strong></td>
+        <td>${Utils.escapeHtml(o.txn.member?.name || o.txn.memberId)}</td>
         <td><span class="badge badge-danger">${o.late} days</span></td>
         <td class="fw-700">${currency}${o.amount}</td>
       </tr>
     `).join("") : `<tr><td colspan="4" class="text-muted">No overdue books accruing fines.</td></tr>`;
 
     const statusFilter = document.getElementById("fine-status-filter").value;
-    const filtered = ledgerFines.filter(f => statusFilter === "ALL" || f.status === statusFilter);
+    const filtered = cachedFines.filter(f => statusFilter === "ALL" || f.status === statusFilter);
     const ledgerBody = document.getElementById("ledger-fines-tbody");
 
     if (!filtered.length) {
@@ -64,13 +79,11 @@ const FinesModule = (() => {
     }
 
     ledgerBody.innerHTML = filtered.map(f => {
-      const book = db.books.find(b => b.id === f.bookId);
-      const member = Storage.getMemberById(db, f.memberId, f.memberType);
       const badgeCls = f.status === "Paid" ? "badge-success" : f.status === "Waived" ? "badge-info" : "badge-danger";
       return `
         <tr>
-          <td><strong>${Utils.escapeHtml(member?.name || f.memberId)}</strong></td>
-          <td>${Utils.escapeHtml(book?.title || f.bookId)}</td>
+          <td><strong>${Utils.escapeHtml(f.member?.name || f.memberId)}</strong></td>
+          <td>${Utils.escapeHtml(f.book?.title || `#${f.bookId}`)}</td>
           <td class="fw-700">${currency}${f.amount}</td>
           <td><span class="badge ${badgeCls}">${f.status}</span></td>
           <td>
@@ -85,38 +98,26 @@ const FinesModule = (() => {
       `;
     }).join("");
 
-    ledgerBody.querySelectorAll("[data-pay-fine]").forEach(b => b.addEventListener("click", () => payFine(b.dataset.payFine)));
-    ledgerBody.querySelectorAll("[data-waive-fine]").forEach(b => b.addEventListener("click", () => waiveFine(b.dataset.waiveFine)));
+    ledgerBody.querySelectorAll("[data-pay-fine]").forEach(b => b.addEventListener("click", async () => {
+      try {
+        await DB.updateFineStatus(Number(b.dataset.payFine), "Paid", "UPI");
+        Utils.showToast("Fine marked as Paid!", "success");
+        await refreshData();
+      } catch (err) { Utils.showToast(err.message, "error"); }
+    }));
+    ledgerBody.querySelectorAll("[data-waive-fine]").forEach(b => b.addEventListener("click", async () => {
+      try {
+        await DB.updateFineStatus(Number(b.dataset.waiveFine), "Waived", "Waived");
+        Utils.showToast("Fine waived.", "info");
+        await refreshData();
+      } catch (err) { Utils.showToast(err.message, "error"); }
+    }));
   }
 
-  function payFine(fineId) {
-    const db = Storage.getDB();
-    const fine = db.fines.find(f => f.id === fineId);
-    if (!fine) return;
-    fine.status = "Paid";
-    fine.paidAt = Utils.todayISO();
-    fine.method = "UPI";
-    Storage.saveDB(db);
-    Utils.showToast("Fine marked as Paid!", "success");
-    render();
-  }
-
-  function waiveFine(fineId) {
-    const db = Storage.getDB();
-    const fine = db.fines.find(f => f.id === fineId);
-    if (!fine) return;
-    fine.status = "Waived";
-    fine.paidAt = Utils.todayISO();
-    fine.method = "Waived";
-    Storage.saveDB(db);
-    Utils.showToast("Fine waived.", "info");
-    render();
-  }
-
-  function init(user) {
+  async function init(user) {
     currentUser = user;
     document.getElementById("fine-status-filter").addEventListener("change", render);
-    render();
+    await refreshData();
   }
 
   return { init };

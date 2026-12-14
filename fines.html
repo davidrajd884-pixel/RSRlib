@@ -61,18 +61,23 @@
     </section>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="../js/storage.js"></script>
   <script src="../js/utils.js"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/db.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/app.js"></script>
   <script src="../js/fines.js"></script>
   <script>
-    const user = AppShell.initApp({
-      pageId: "fines",
-      pageTitle: "Fines & Payments",
-      pageSubtitle: "Track overdue fines and payment records."
-    });
-    if (user) FinesModule.init(user);
+    (async () => {
+      const user = await AppShell.initApp({
+        pageId: "fines",
+        pageTitle: "Fines & Payments",
+        pageSubtitle: "Track overdue fines and payment records."
+      });
+      if (user) await FinesModule.init(user);
+    })();
   </script>
 </body>
 </html>

@@ -1,25 +1,33 @@
 /**
- * RSRlib — Clean Student & Faculty Management
+ * RSRlib — Async Student & Faculty Management (Supabase PostgreSQL)
  */
 const MembersModule = (() => {
   let memberType = "student";
+  let cachedMembers = [];
+  let cachedTxns = [];
 
-  function getCollection(db) {
-    return memberType === "faculty" ? db.faculty : db.students;
-  }
-
-  function setCollection(db, list) {
-    if (memberType === "faculty") db.faculty = list;
-    else db.students = list;
+  async function refreshData() {
+    const tbody = document.getElementById("members-tbody");
+    tbody.innerHTML = `<tr><td colspan="6" class="text-muted">Loading...</td></tr>`;
+    try {
+      const [profiles, txns] = await Promise.all([
+        DB.getProfiles(memberType),
+        DB.getTransactions()
+      ]);
+      cachedMembers = profiles;
+      cachedTxns = txns;
+      render();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-danger">${Utils.escapeHtml(err.message)}</td></tr>`;
+    }
   }
 
   function render() {
-    const db = Storage.getDB();
     const q = (document.getElementById("member-search").value || "").trim().toLowerCase();
     const dept = document.getElementById("member-dept-filter").value;
 
-    const list = getCollection(db).filter(m => {
-      const code = (m.rollNo || m.empId || "").toLowerCase();
+    const list = cachedMembers.filter(m => {
+      const code = (m.code || "").toLowerCase();
       const mQ = !q || m.name.toLowerCase().includes(q) || code.includes(q) || m.email.toLowerCase().includes(q);
       const mDept = dept === "ALL" || m.department === dept;
       return mQ && mDept;
@@ -27,14 +35,12 @@ const MembersModule = (() => {
 
     const tbody = document.getElementById("members-tbody");
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="6">${Utils.renderEmptyState("No Members Found", "Try another search or register a new member.")}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6">${Utils.renderEmptyState("No Members Found", "Members registered in Supabase Auth appear here.")}</td></tr>`;
       return;
     }
 
     tbody.innerHTML = list.map(m => {
-      const loans = db.transactions.filter(t => t.memberId === m.id && t.status === "Issued").length;
-      const code = memberType === "faculty" ? m.empId : m.rollNo;
-
+      const loans = cachedTxns.filter(t => t.memberId === m.id && t.status === "Issued").length;
       return `
         <tr>
           <td>
@@ -46,14 +52,13 @@ const MembersModule = (() => {
               </div>
             </div>
           </td>
-          <td><span class="font-mono fs-xs fw-600">${Utils.escapeHtml(code)}</span></td>
+          <td><span class="font-mono fs-xs fw-600">${Utils.escapeHtml(m.code || "—")}</span></td>
           <td><span class="badge badge-primary">${Utils.escapeHtml(m.department)}</span></td>
           <td><strong>${loans}</strong> / ${m.maxBooks}</td>
           <td><span class="badge ${m.status === "Active" ? "badge-success" : "badge-danger"}">${m.status}</span></td>
           <td>
             <div class="table-actions">
               <button class="icon-btn" data-edit-member="${m.id}" title="Edit">${Utils.Icons.edit}</button>
-              <button class="icon-btn text-danger" data-del-member="${m.id}" title="Delete">${Utils.Icons.trash}</button>
             </div>
           </td>
         </tr>
@@ -61,18 +66,15 @@ const MembersModule = (() => {
     }).join("");
 
     tbody.querySelectorAll("[data-edit-member]").forEach(b => b.addEventListener("click", () => openMemberForm(b.dataset.editMember)));
-    tbody.querySelectorAll("[data-del-member]").forEach(b => b.addEventListener("click", () => deleteMember(b.dataset.delMember)));
   }
 
   function openMemberForm(id = null) {
-    const db = Storage.getDB();
-    const list = getCollection(db);
-    const m = id ? list.find(x => x.id === id) : null;
+    const m = id ? cachedMembers.find(x => x.id === id) : null;
     const isEdit = Boolean(m);
     const isFac = memberType === "faculty";
 
     const modal = Utils.openModal(
-      isEdit ? `Edit ${isFac ? "Faculty" : "Student"}` : `Add ${isFac ? "Faculty" : "Student"}`,
+      isEdit ? `Edit ${isFac ? "Faculty" : "Student"}` : `Register ${isFac ? "Faculty" : "Student"}`,
       `
         <form id="member-form" class="form-grid" novalidate>
           <div class="form-group full">
@@ -81,7 +83,7 @@ const MembersModule = (() => {
           </div>
           <div class="form-group">
             <label class="form-label">${isFac ? "Employee ID *" : "Roll Number *"}</label>
-            <input type="text" id="mf-code" class="form-control" value="${Utils.escapeHtml(m ? (m.empId || m.rollNo) : "")}" required>
+            <input type="text" id="mf-code" class="form-control" value="${Utils.escapeHtml(m?.code || "")}" required>
           </div>
           <div class="form-group">
             <label class="form-label">Department</label>
@@ -91,8 +93,14 @@ const MembersModule = (() => {
           </div>
           <div class="form-group full">
             <label class="form-label">Email *</label>
-            <input type="email" id="mf-email" class="form-control" value="${Utils.escapeHtml(m?.email || "")}" required>
+            <input type="email" id="mf-email" class="form-control" value="${Utils.escapeHtml(m?.email || "")}" ${isEdit ? "disabled" : ""} required>
           </div>
+          ${!isEdit ? `
+            <div class="form-group full">
+              <label class="form-label">Initial Password *</label>
+              <input type="password" id="mf-pass" class="form-control" value="password123" required>
+            </div>
+          ` : ""}
           <div class="form-group">
             <label class="form-label">Max Books</label>
             <input type="number" id="mf-limit" class="form-control" value="${m?.maxBooks || (isFac ? 8 : 4)}" min="1">
@@ -106,11 +114,11 @@ const MembersModule = (() => {
           </div>
         </form>
       `,
-      `<button class="btn btn-secondary" onclick="Utils.closeModal()">Cancel</button><button class="btn btn-primary" id="save-member-btn">${isEdit ? "Save" : "Register"}</button>`,
+      `<button class="btn btn-secondary" onclick="Utils.closeModal()">Cancel</button><button class="btn btn-primary" id="save-member-btn">${isEdit ? "Save" : "Create Account"}</button>`,
       "500px"
     );
 
-    modal.querySelector("#save-member-btn").addEventListener("click", () => {
+    modal.querySelector("#save-member-btn").addEventListener("click", async () => {
       const name = document.getElementById("mf-name").value.trim();
       const code = document.getElementById("mf-code").value.trim();
       const department = document.getElementById("mf-dept").value;
@@ -118,52 +126,29 @@ const MembersModule = (() => {
       const maxBooks = Number(document.getElementById("mf-limit").value) || (isFac ? 8 : 4);
       const status = document.getElementById("mf-status").value;
 
-      if (!name || !code || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (!name || !code || (!isEdit && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))) {
         Utils.showToast("Enter valid Name, ID, and Email.", "error");
         return;
       }
 
-      const freshDb = Storage.getDB();
-      const currentList = getCollection(freshDb);
-      const record = {
-        id: isEdit ? id : Storage.generateId(isFac ? "FAC" : "STU"),
-        name, email, phone: m?.phone || "", department, maxBooks, status,
-        joinedAt: m?.joinedAt || Utils.todayISO(),
-        ...(isFac ? { empId: code, designation: m?.designation || "Faculty" } : { rollNo: code, year: m?.year || "1st Year" })
-      };
-
-      if (isEdit) {
-        currentList[currentList.findIndex(x => x.id === id)] = record;
-        Utils.showToast(`Updated ${name}`, "success");
-      } else {
-        currentList.unshift(record);
-        Utils.showToast(`Added ${name}`, "success");
+      try {
+        if (isEdit) {
+          await DB.updateProfile(id, { name, code, department, maxBooks, status });
+          Utils.showToast(`Updated ${name}`, "success");
+        } else {
+          const password = document.getElementById("mf-pass").value || "password123";
+          await DB.createMember({ name, email, password, role: memberType, department, code, maxBooks, status });
+          Utils.showToast(`Registered ${name} in Supabase!`, "success");
+        }
+        Utils.closeModal();
+        await refreshData();
+      } catch (err) {
+        Utils.showToast(err.message, "error");
       }
-      setCollection(freshDb, currentList);
-      Storage.saveDB(freshDb);
-      Utils.closeModal();
-      render();
     });
   }
 
-  async function deleteMember(id) {
-    const db = Storage.getDB();
-    const list = getCollection(db);
-    const m = list.find(x => x.id === id);
-    if (!m) return;
-    if (db.transactions.some(t => t.memberId === id && t.status === "Issued")) {
-      Utils.showToast("Member still has issued books.", "error");
-      return;
-    }
-    const ok = await Utils.confirmAction({ title: "Remove Member", message: `Remove ${m.name}?`, confirmText: "Remove", danger: true });
-    if (!ok) return;
-    setCollection(db, list.filter(x => x.id !== id));
-    Storage.saveDB(db);
-    Utils.showToast("Member removed.", "success");
-    render();
-  }
-
-  function init(type) {
+  async function init(type) {
     memberType = type;
     const actionsEl = document.getElementById("page-header-actions");
     if (actionsEl) {
@@ -173,7 +158,7 @@ const MembersModule = (() => {
     document.getElementById("member-search-icon").innerHTML = Utils.Icons.search;
     document.getElementById("member-search").addEventListener("input", render);
     document.getElementById("member-dept-filter").addEventListener("change", render);
-    render();
+    await refreshData();
   }
 
   return { init };

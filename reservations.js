@@ -1,28 +1,48 @@
 /**
- * RSRlib — Clean Book Reservations
+ * RSRlib — Async Book Reservations (Supabase PostgreSQL)
  */
 const ReservationsModule = (() => {
   let currentUser = null;
+  let cachedReservations = [];
+  let cachedBooks = [];
+  let cachedMembers = [];
+  let cachedSettings = { studentLoanDays: 14, facultyLoanDays: 30 };
 
   function isStaff() {
     return currentUser && (currentUser.role === "admin" || currentUser.role === "librarian");
   }
 
+  async function refreshData() {
+    try {
+      const targetId = isStaff() ? null : currentUser.id;
+      const promises = [
+        DB.getReservations(targetId),
+        DB.getBooks(),
+        DB.getSettings()
+      ];
+      if (isStaff()) promises.push(DB.getProfiles());
+      const [res, books, settings, profiles] = await Promise.all(promises);
+      cachedReservations = res;
+      cachedBooks = books;
+      cachedSettings = settings;
+      cachedMembers = profiles ? profiles.filter(p => p.role === "student" || p.role === "faculty") : [];
+      render();
+    } catch (err) {
+      Utils.showToast(err.message, "error");
+    }
+  }
+
   function render() {
-    const db = Storage.getDB();
     const q = (document.getElementById("res-search").value || "").trim().toLowerCase();
     const statusFilter = document.getElementById("res-status-filter").value;
-    const myMemberId = currentUser.linkedId || (currentUser.role === "faculty" ? "FAC-01" : "STU-01");
 
-    const list = db.reservations
-      .filter(r => isStaff() || r.memberId === myMemberId)
-      .filter(r => {
-        const book = db.books.find(b => b.id === r.bookId);
-        const member = Storage.getMemberById(db, r.memberId, r.memberType);
-        const mQ = !q || (book && book.title.toLowerCase().includes(q)) || (member && member.name.toLowerCase().includes(q));
-        const mS = statusFilter === "ALL" || r.status === statusFilter;
-        return mQ && mS;
-      });
+    const list = cachedReservations.filter(r => {
+      const mQ = !q ||
+        (r.book && r.book.title.toLowerCase().includes(q)) ||
+        (r.member && r.member.name.toLowerCase().includes(q));
+      const mS = statusFilter === "ALL" || r.status === statusFilter;
+      return mQ && mS;
+    });
 
     const tbody = document.getElementById("res-tbody");
     if (!list.length) {
@@ -31,14 +51,11 @@ const ReservationsModule = (() => {
     }
 
     tbody.innerHTML = list.map(r => {
-      const book = db.books.find(b => b.id === r.bookId);
-      const member = Storage.getMemberById(db, r.memberId, r.memberType);
       const badgeCls = r.status === "Ready" ? "badge-success" : r.status === "Pending" ? "badge-warning" : r.status === "Fulfilled" ? "badge-info" : "badge-neutral";
-
       return `
         <tr>
-          <td><strong>${Utils.escapeHtml(book?.title || r.bookId)}</strong></td>
-          <td>${Utils.escapeHtml(member?.name || r.memberId)}</td>
+          <td><strong>${Utils.escapeHtml(r.book?.title || `#${r.bookId}`)}</strong></td>
+          <td>${Utils.escapeHtml(r.member?.name || r.memberId)}</td>
           <td>${Utils.formatDate(r.reservedAt)}</td>
           <td><span class="badge ${badgeCls}">${r.status}</span></td>
           <td>
@@ -52,53 +69,47 @@ const ReservationsModule = (() => {
       `;
     }).join("");
 
-    tbody.querySelectorAll("[data-ready-res]").forEach(b => b.addEventListener("click", () => updateStatus(b.dataset.readyRes, "Ready")));
-    tbody.querySelectorAll("[data-cancel-res]").forEach(b => b.addEventListener("click", () => updateStatus(b.dataset.cancelRes, "Cancelled")));
-    tbody.querySelectorAll("[data-fulfill-res]").forEach(b => b.addEventListener("click", () => fulfillReservation(b.dataset.fulfillRes)));
+    tbody.querySelectorAll("[data-ready-res]").forEach(b => b.addEventListener("click", () => changeStatus(Number(b.dataset.readyRes), "Ready")));
+    tbody.querySelectorAll("[data-cancel-res]").forEach(b => b.addEventListener("click", () => changeStatus(Number(b.dataset.cancelRes), "Cancelled")));
+    tbody.querySelectorAll("[data-fulfill-res]").forEach(b => b.addEventListener("click", () => fulfillReservation(Number(b.dataset.fulfillRes))));
   }
 
-  function updateStatus(resId, status) {
-    const db = Storage.getDB();
-    const res = db.reservations.find(r => r.id === resId);
-    if (!res) return;
-    res.status = status;
-    Storage.saveDB(db);
-    Utils.showToast(`Reservation marked ${status}.`, "info");
-    render();
+  async function changeStatus(id, status) {
+    try {
+      await DB.updateReservationStatus(id, status);
+      Utils.showToast(`Reservation marked ${status}.`, "info");
+      await refreshData();
+    } catch (err) {
+      Utils.showToast(err.message, "error");
+    }
   }
 
-  function fulfillReservation(resId) {
-    const db = Storage.getDB();
-    const res = db.reservations.find(r => r.id === resId);
+  async function fulfillReservation(resId) {
+    const res = cachedReservations.find(r => r.id === resId);
     if (!res) return;
-    const book = db.books.find(b => b.id === res.bookId);
+    const book = cachedBooks.find(b => b.id === res.bookId);
     if (!book || book.availableCopies <= 0) {
       Utils.showToast("No available copy on shelf right now.", "error");
       return;
     }
-    book.availableCopies -= 1;
-    res.status = "Fulfilled";
-    const days = res.memberType === "faculty" ? (db.settings.facultyLoanDays || 30) : (db.settings.studentLoanDays || 14);
-    db.transactions.unshift({
-      id: Storage.generateId("TXN"),
-      bookId: res.bookId,
-      memberId: res.memberId,
-      memberType: res.memberType,
-      issueDate: Utils.todayISO(),
-      dueDate: Utils.addDaysISO(Utils.todayISO(), days),
-      returnDate: null,
-      status: "Issued",
-      notes: ""
-    });
-    Storage.saveDB(db);
-    Utils.showToast(`Issued "${book.title}"!`, "success");
-    render();
+    const role = res.member?.role || "student";
+    const days = role === "faculty" ? cachedSettings.facultyLoanDays : cachedSettings.studentLoanDays;
+    try {
+      await DB.issueBook({
+        bookId: res.bookId,
+        memberId: res.memberId,
+        dueDate: Utils.addDaysISO(Utils.todayISO(), days),
+        notes: `Fulfilled reservation #${res.id}`
+      });
+      await DB.updateReservationStatus(res.id, "Fulfilled");
+      Utils.showToast(`Issued "${book.title}"!`, "success");
+      await refreshData();
+    } catch (err) {
+      Utils.showToast(err.message, "error");
+    }
   }
 
   function openNewReservationModal() {
-    const db = Storage.getDB();
-    const members = [...db.students.map(s => ({ ...s, type: "student" })), ...db.faculty.map(f => ({ ...f, type: "faculty" }))];
-
     const modal = Utils.openModal(
       "New Reservation",
       `
@@ -106,14 +117,14 @@ const ReservationsModule = (() => {
           <div class="form-group">
             <label class="form-label">Select Book</label>
             <select id="nr-book" class="form-select">
-              ${db.books.map(b => `<option value="${b.id}">${Utils.escapeHtml(b.title)} (${b.availableCopies} free)</option>`).join("")}
+              ${cachedBooks.map(b => `<option value="${b.id}">${Utils.escapeHtml(b.title)} (${b.availableCopies} free)</option>`).join("")}
             </select>
           </div>
           ${isStaff() ? `
             <div class="form-group">
               <label class="form-label">Select Member</label>
               <select id="nr-member" class="form-select">
-                ${members.map(m => `<option value="${m.id}|${m.type}">${Utils.escapeHtml(m.name)}</option>`).join("")}
+                ${cachedMembers.map(m => `<option value="${m.id}">${Utils.escapeHtml(m.name)} (${m.role})</option>`).join("")}
               </select>
             </div>
           ` : ""}
@@ -123,32 +134,28 @@ const ReservationsModule = (() => {
       "440px"
     );
 
-    modal.querySelector("#submit-res-btn").addEventListener("click", () => {
-      const freshDb = Storage.getDB();
-      const bookId = document.getElementById("nr-book").value;
-      let memberId = currentUser.linkedId || (currentUser.role === "faculty" ? "FAC-01" : "STU-01");
-      let memberType = currentUser.role === "faculty" ? "faculty" : "student";
-      if (isStaff()) {
-        const val = document.getElementById("nr-member").value.split("|");
-        memberId = val[0];
-        memberType = val[1];
+    modal.querySelector("#submit-res-btn").addEventListener("click", async () => {
+      const bookId = Number(document.getElementById("nr-book").value);
+      const memberId = isStaff() ? document.getElementById("nr-member").value : currentUser.id;
+      const book = cachedBooks.find(b => b.id === bookId);
+      if (!book || !memberId) return;
+
+      try {
+        await DB.createReservation({
+          bookId,
+          memberId,
+          status: book.availableCopies > 0 ? "Ready" : "Pending"
+        });
+        Utils.closeModal();
+        Utils.showToast("Reservation placed!", "success");
+        await refreshData();
+      } catch (err) {
+        Utils.showToast(err.message, "error");
       }
-      const book = freshDb.books.find(b => b.id === bookId);
-      freshDb.reservations.unshift({
-        id: Storage.generateId("RES"),
-        bookId, memberId, memberType,
-        reservedAt: Utils.todayISO(),
-        status: book && book.availableCopies > 0 ? "Ready" : "Pending",
-        notes: ""
-      });
-      Storage.saveDB(freshDb);
-      Utils.closeModal();
-      Utils.showToast("Reservation placed!", "success");
-      render();
     });
   }
 
-  function init(user) {
+  async function init(user) {
     currentUser = user;
     const actionsEl = document.getElementById("page-header-actions");
     if (actionsEl) {
@@ -158,7 +165,7 @@ const ReservationsModule = (() => {
     document.getElementById("res-search-icon").innerHTML = Utils.Icons.search;
     document.getElementById("res-search").addEventListener("input", render);
     document.getElementById("res-status-filter").addEventListener("change", render);
-    render();
+    await refreshData();
   }
 
   return { init };

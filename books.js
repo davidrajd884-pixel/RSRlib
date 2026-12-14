@@ -1,36 +1,47 @@
 /**
- * RSRlib — Clean Book Catalog & CRUD
+ * RSRlib — Async Book Catalog & CRUD (Supabase PostgreSQL)
  */
 const BooksModule = (() => {
   let currentView = "grid";
   let currentUser = null;
+  let cachedBooks = [];
 
   function isStaff() {
     return currentUser && (currentUser.role === "admin" || currentUser.role === "librarian");
   }
 
-  function populateFilters(db) {
+  function populateFilters(books) {
     const deptSel = document.getElementById("filter-dept");
-    const depts = [...new Set(db.books.map(b => b.department))].sort();
+    const depts = [...new Set(books.map(b => b.department))].sort();
     const prevDept = deptSel.value;
     deptSel.innerHTML = `<option value="ALL">All Departments</option>` + depts.map(d => `<option value="${Utils.escapeHtml(d)}">${Utils.escapeHtml(d)}</option>`).join("");
     if (depts.includes(prevDept)) deptSel.value = prevDept;
   }
 
-  function getFilteredBooks(db) {
+  function getFilteredBooks() {
     const q = (document.getElementById("book-search").value || "").trim().toLowerCase();
     const dept = document.getElementById("filter-dept").value;
-    return db.books.filter(b => {
+    return cachedBooks.filter(b => {
       const mQ = !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.isbn.toLowerCase().includes(q);
       const mDept = dept === "ALL" || b.department === dept;
       return mQ && mDept;
     });
   }
 
+  async function refreshData() {
+    const container = document.getElementById("books-container");
+    Utils.renderLoadingSkeleton(container, 4);
+    try {
+      cachedBooks = await DB.getBooks();
+      populateFilters(cachedBooks);
+      render();
+    } catch (err) {
+      container.innerHTML = `<div class="card">${Utils.renderEmptyState("Database Error", err.message)}</div>`;
+    }
+  }
+
   function render() {
-    const db = Storage.getDB();
-    populateFilters(db);
-    const list = getFilteredBooks(db);
+    const list = getFilteredBooks();
     const container = document.getElementById("books-container");
 
     if (!list.length) {
@@ -109,15 +120,14 @@ const BooksModule = (() => {
       `;
     }
 
-    document.querySelectorAll("[data-view-book]").forEach(btn => btn.addEventListener("click", () => openBookDetails(btn.dataset.viewBook)));
-    document.querySelectorAll("[data-edit-book]").forEach(btn => btn.addEventListener("click", () => openBookForm(btn.dataset.editBook)));
-    document.querySelectorAll("[data-del-book]").forEach(btn => btn.addEventListener("click", () => deleteBook(btn.dataset.delBook)));
-    document.querySelectorAll("[data-reserve-book]").forEach(btn => btn.addEventListener("click", () => reserveBook(btn.dataset.reserveBook)));
+    document.querySelectorAll("[data-view-book]").forEach(btn => btn.addEventListener("click", () => openBookDetails(Number(btn.dataset.viewBook))));
+    document.querySelectorAll("[data-edit-book]").forEach(btn => btn.addEventListener("click", () => openBookForm(Number(btn.dataset.editBook))));
+    document.querySelectorAll("[data-del-book]").forEach(btn => btn.addEventListener("click", () => deleteBook(Number(btn.dataset.delBook))));
+    document.querySelectorAll("[data-reserve-book]").forEach(btn => btn.addEventListener("click", () => reserveBook(Number(btn.dataset.reserveBook))));
   }
 
   function openBookDetails(bookId) {
-    const db = Storage.getDB();
-    const b = db.books.find(x => x.id === bookId);
+    const b = cachedBooks.find(x => x.id === bookId);
     if (!b) return;
     const modal = Utils.openModal(
       b.title,
@@ -142,8 +152,7 @@ const BooksModule = (() => {
   }
 
   function openBookForm(bookId = null) {
-    const db = Storage.getDB();
-    const book = bookId ? db.books.find(b => b.id === bookId) : null;
+    const book = bookId ? cachedBooks.find(b => b.id === bookId) : null;
     const isEdit = Boolean(book);
 
     const modal = Utils.openModal(
@@ -190,7 +199,7 @@ const BooksModule = (() => {
       "520px"
     );
 
-    modal.querySelector("#save-book-btn").addEventListener("click", () => {
+    modal.querySelector("#save-book-btn").addEventListener("click", async () => {
       const title = document.getElementById("bf-title").value.trim();
       const author = document.getElementById("bf-author").value.trim();
       const isbn = document.getElementById("bf-isbn").value.trim();
@@ -209,63 +218,58 @@ const BooksModule = (() => {
         return;
       }
 
-      const freshDb = Storage.getDB();
-      if (isEdit) {
-        const target = freshDb.books.find(b => b.id === bookId);
-        Object.assign(target, { title, author, isbn, department, category, shelf, totalCopies, availableCopies });
-        Utils.showToast(`Updated "${title}"`, "success");
-      } else {
-        freshDb.books.unshift({
-          id: Storage.generateId("BK"),
-          isbn, title, author, publisher: "Academic Press", year: 2024,
-          category, department, shelf, totalCopies, availableCopies, rating: 4.7, description: ""
-        });
-        Utils.showToast(`Added "${title}"`, "success");
+      try {
+        if (isEdit) {
+          await DB.updateBook(bookId, { title, author, isbn, department, category, shelf, totalCopies, availableCopies });
+          Utils.showToast(`Updated "${title}"`, "success");
+        } else {
+          await DB.createBook({ title, author, isbn, department, category, shelf, totalCopies, availableCopies });
+          Utils.showToast(`Added "${title}"`, "success");
+        }
+        Utils.closeModal();
+        await refreshData();
+      } catch (err) {
+        Utils.showToast(err.message, "error");
       }
-      Storage.saveDB(freshDb);
-      Utils.closeModal();
-      render();
     });
   }
 
   async function deleteBook(bookId) {
-    const db = Storage.getDB();
-    const book = db.books.find(b => b.id === bookId);
+    const book = cachedBooks.find(b => b.id === bookId);
     if (!book) return;
-    if (db.transactions.some(t => t.bookId === bookId && t.status === "Issued")) {
-      Utils.showToast("Cannot delete a book with active issued loans.", "error");
-      return;
-    }
     const ok = await Utils.confirmAction({ title: "Delete Book", message: `Remove "${book.title}"?`, confirmText: "Delete", danger: true });
     if (!ok) return;
-    db.books = db.books.filter(b => b.id !== bookId);
-    Storage.saveDB(db);
-    Utils.showToast("Book removed.", "success");
-    render();
-  }
-
-  function reserveBook(bookId) {
-    const db = Storage.getDB();
-    const book = db.books.find(b => b.id === bookId);
-    if (!book) return;
-    const memberType = currentUser.role === "faculty" ? "faculty" : "student";
-    const memberId = currentUser.linkedId || (memberType === "faculty" ? "FAC-01" : "STU-01");
-    if (db.reservations.some(r => r.bookId === bookId && r.memberId === memberId && (r.status === "Pending" || r.status === "Ready"))) {
-      Utils.showToast("Already reserved.", "warning");
-      return;
+    try {
+      await DB.deleteBook(bookId);
+      Utils.showToast("Book removed.", "success");
+      await refreshData();
+    } catch (err) {
+      Utils.showToast(err.message || "Cannot delete book with active records.", "error");
     }
-    db.reservations.unshift({
-      id: Storage.generateId("RES"),
-      bookId, memberId, memberType,
-      reservedAt: Utils.todayISO(),
-      status: book.availableCopies > 0 ? "Ready" : "Pending",
-      notes: ""
-    });
-    Storage.saveDB(db);
-    Utils.showToast(`Reserved "${book.title}"!`, "success");
   }
 
-  function init(user) {
+  async function reserveBook(bookId) {
+    const book = cachedBooks.find(b => b.id === bookId);
+    if (!book) return;
+    try {
+      const existing = await DB.getReservations(currentUser.id);
+      if (existing.some(r => r.bookId === bookId && (r.status === "Pending" || r.status === "Ready"))) {
+        Utils.showToast("Already reserved.", "warning");
+        return;
+      }
+      await DB.createReservation({
+        bookId,
+        memberId: currentUser.id,
+        status: book.availableCopies > 0 ? "Ready" : "Pending",
+        notes: ""
+      });
+      Utils.showToast(`Reserved "${book.title}"!`, "success");
+    } catch (err) {
+      Utils.showToast(err.message, "error");
+    }
+  }
+
+  async function init(user) {
     currentUser = user;
     const actionsEl = document.getElementById("page-header-actions");
     if (actionsEl && isStaff()) {
@@ -287,7 +291,7 @@ const BooksModule = (() => {
       document.getElementById("view-grid-btn").classList.remove("active");
       render();
     });
-    render();
+    await refreshData();
   }
 
   return { init };

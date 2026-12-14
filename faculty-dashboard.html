@@ -44,19 +44,24 @@
     </section>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="../js/storage.js"></script>
   <script src="../js/utils.js"></script>
+  <script src="../js/supabase-config.js"></script>
+  <script src="../js/db.js"></script>
   <script src="../js/charts.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/app.js"></script>
   <script src="../js/dashboards.js"></script>
   <script>
-    const user = AppShell.initApp({
-      pageId: "faculty-dashboard",
-      pageTitle: "Faculty Dashboard",
-      pageSubtitle: "Your reference loans, reservations, and notices."
-    });
-    if (user) Dashboards.renderMemberDashboard(user, "faculty");
+    (async () => {
+      const user = await AppShell.initApp({
+        pageId: "faculty-dashboard",
+        pageTitle: "Faculty Dashboard",
+        pageSubtitle: "Your reference loans, reservations, and notices."
+      });
+      if (user) await Dashboards.renderMemberDashboard(user, "faculty");
+    })();
   </script>
 </body>
 </html>

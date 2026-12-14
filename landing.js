@@ -1,7 +1,7 @@
 /**
- * RSRlib — Landing Page Interactions (Respects Role Authentication)
+ * RSRlib — Landing Page Interactions (Live Supabase Catalog + Role Auth Check)
  */
-(() => {
+(async () => {
   AppShell.initTheme();
   const themeBtn = document.querySelector("[data-theme-toggle]");
   if (themeBtn) {
@@ -12,8 +12,7 @@
   const searchIcon = document.getElementById("landing-search-icon");
   if (searchIcon) searchIcon.innerHTML = Utils.Icons.search;
 
-  const db = Storage.getDB();
-  const session = Storage.getSession();
+  const session = await Auth.getActiveUser();
   const authActions = document.getElementById("landing-auth-actions");
 
   if (session && authActions) {
@@ -24,14 +23,9 @@
     document.getElementById("landing-logout-btn").addEventListener("click", () => Auth.logout());
   }
 
-  // Portal buttons enforce login security (never bypass login)
   document.querySelectorAll("[data-quick-role]").forEach(btn => {
     const role = btn.dataset.quickRole;
-    if (session && session.role === role) {
-      btn.textContent = "Open Dashboard";
-    } else {
-      btn.textContent = "Sign In";
-    }
+    btn.textContent = (session && session.role === role) ? "Open Dashboard" : "Sign In";
     btn.addEventListener("click", () => {
       if (session && session.role === role) {
         window.location.href = Auth.getDashboardPath(role);
@@ -45,10 +39,19 @@
   const searchInput = document.getElementById("landing-search");
   const deptSelect = document.getElementById("landing-dept");
 
+  Utils.renderLoadingSkeleton(grid, 4);
+  let books = [];
+  try {
+    books = await DB.getBooks();
+  } catch (err) {
+    grid.innerHTML = `<div style="grid-column:1/-1;">${Utils.renderEmptyState("Unable to Load Catalog", err.message || "Check Supabase connection.")}</div>`;
+    return;
+  }
+
   function renderPreview() {
     const q = (searchInput.value || "").trim().toLowerCase();
     const dept = deptSelect.value;
-    const filtered = db.books.filter(b => {
+    const filtered = books.filter(b => {
       const matchDept = dept === "ALL" || b.department === dept;
       const matchQ = !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q);
       return matchDept && matchQ;
