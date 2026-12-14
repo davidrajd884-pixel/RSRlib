@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard — RSRlib</title>
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/landing.css">
+</head>
+<body data-root=".." data-allowed-roles="admin">
+  <div class="app-shell" id="app-shell">
+    <section class="stats-grid" id="dashboard-kpis"></section>
+
+    <section class="grid-asymmetric">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Recent Transactions</h2>
+          <a href="history.html" class="btn btn-ghost btn-sm">View All &rarr;</a>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Book</th>
+                <th>Member</th>
+                <th>Due Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="admin-recent-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Books by Department</h2>
+        </div>
+        <div class="chart-box" id="admin-dept-chart"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="../js/storage.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/charts.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/app.js"></script>
+  <script src="../js/dashboards.js"></script>
+  <script>
+    const user = AppShell.initApp({
+      pageId: "admin-dashboard",
+      pageTitle: "Admin Dashboard",
+      pageSubtitle: "Library overview and quick actions."
+    });
+    if (user) Dashboards.renderAdmin(user);
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fines &amp; Payments — RSRlib</title>
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/landing.css">
+</head>
+<body data-root=".." data-allowed-roles="admin,librarian,student,faculty">
+  <div class="app-shell" id="app-shell">
+    <section class="stats-grid" id="fines-stats"></section>
+
+    <section class="card" style="margin-bottom:1.25rem;">
+      <div class="card-header">
+        <h2 class="card-title">Accruing Overdue Fines</h2>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Book</th>
+              <th>Member</th>
+              <th>Days Late</th>
+              <th>Fine</th>
+            </tr>
+          </thead>
+          <tbody id="live-fines-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Payment Records</h2>
+        <select id="fine-status-filter" class="form-select" style="max-width:155px;">
+          <option value="ALL">All</option>
+          <option value="Unpaid">Unpaid</option>
+          <option value="Paid">Paid</option>
+          <option value="Waived">Waived</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Book</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="ledger-fines-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="../js/storage.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/app.js"></script>
+  <script src="../js/fines.js"></script>
+  <script>
+    const user = AppShell.initApp({
+      pageId: "fines",
+      pageTitle: "Fines & Payments",
+      pageSubtitle: "Track overdue fines and payment records."
+    });
+    if (user) FinesModule.init(user);
+  </script>
+</body>
+</html>

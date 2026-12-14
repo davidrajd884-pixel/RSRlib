@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login &amp; Register — RSRlib</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/landing.css">
+</head>
+<body data-root=".">
+  <div class="auth-page">
+    <aside class="auth-showcase">
+      <a href="index.html" class="brand-lockup" style="color:#fff;">
+        <img src="assets/logo.svg" alt="RSRlib Logo">
+        <div>
+          <span>RSRlib</span>
+          <span class="fs-xs" style="display:block;color:#cbd5e1;font-weight:500;">RSR Engineering College</span>
+        </div>
+      </a>
+
+      <div style="position:relative;z-index:2;max-width:440px;">
+        <span class="badge" style="background:rgba(255,255,255,0.14);color:#fff;margin-bottom:1rem;">Role-Based Security</span>
+        <h1 style="font-size:2.3rem;font-weight:800;line-height:1.15;margin-bottom:1rem;">
+          Your Knowledge. Your Library. One Smart Platform.
+        </h1>
+        <p style="color:#cbd5e1;margin-bottom:1.5rem;">
+          Sign in with your assigned Student, Faculty, Librarian, or Admin credentials to access your authorized portal.
+        </p>
+        <div class="card" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.16);color:#fff;">
+          <div class="fw-700 fs-sm" style="margin-bottom:0.35rem;">Starter Password</div>
+          <p class="fs-xs" style="color:#cbd5e1;">
+            Demo password: <code class="font-mono" style="background:rgba(0,0,0,0.3);padding:2px 6px;border-radius:4px;">password123</code>
+          </p>
+        </div>
+      </div>
+
+      <div class="fs-xs" style="color:#94a3b8;">&copy; 2026 RSR Engineering College</div>
+    </aside>
+
+    <main class="auth-panel">
+      <div class="auth-card fade-up">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.15rem;">
+          <a href="index.html" class="fs-sm text-primary-accent fw-600">&larr; Home</a>
+          <button class="icon-btn" data-theme-toggle title="Toggle Theme" aria-label="Toggle Theme"></button>
+        </div>
+
+        <div id="active-session-banner"></div>
+
+        <div class="tabs" style="width:100%;margin-bottom:1.25rem;">
+          <button class="tab-btn active" id="tab-login-btn" style="flex:1;">Sign In</button>
+          <button class="tab-btn" id="tab-register-btn" style="flex:1;">Register</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="login-form" novalidate>
+          <h2 class="fw-700" style="font-size:1.3rem;margin-bottom:0.25rem;">Sign In</h2>
+          <p class="fs-sm text-muted" style="margin-bottom:1rem;">Authenticate to access your role portal.</p>
+
+          <div id="login-alert"></div>
+
+          <div class="form-group" style="margin-bottom:0.85rem;">
+            <label class="form-label" for="login-role">Select Role</label>
+            <select id="login-role" class="form-select">
+              <option value="student">Student</option>
+              <option value="faculty">Faculty</option>
+              <option value="librarian">Librarian</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0.85rem;">
+            <label class="form-label" for="login-email">Email</label>
+            <input type="email" id="login-email" class="form-control" placeholder="name@rsr.edu" required>
+          </div>
+          <div class="form-group" style="margin-bottom:1.1rem;">
+            <label class="form-label" for="login-password">Password</label>
+            <input type="password" id="login-password" class="form-control" placeholder="Enter password" required>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+
+          <div style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--border-color);">
+            <div class="fs-xs fw-700 text-muted" style="text-transform:uppercase;letter-spacing:0.05em;">Fill Demo Credentials</div>
+            <div class="demo-login-grid">
+              <button type="button" class="demo-chip" data-fill-role="admin" data-email="admin@rsr.edu">
+                <strong class="fs-sm">Admin</strong>
+                <span class="fs-xs text-muted">admin@rsr.edu</span>
+              </button>
+              <button type="button" class="demo-chip" data-fill-role="librarian" data-email="librarian@rsr.edu">
+                <strong class="fs-sm">Librarian</strong>
+                <span class="fs-xs text-muted">librarian@rsr.edu</span>
+              </button>
+              <button type="button" class="demo-chip" data-fill-role="student" data-email="student@rsr.edu">
+                <strong class="fs-sm">Student</strong>
+                <span class="fs-xs text-muted">student@rsr.edu</span>
+              </button>
+              <button type="button" class="demo-chip" data-fill-role="faculty" data-email="faculty@rsr.edu">
+                <strong class="fs-sm">Faculty</strong>
+                <span class="fs-xs text-muted">faculty@rsr.edu</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Register Form (Student & Faculty Only) -->
+        <form id="register-form" style="display:none;" novalidate>
+          <h2 class="fw-700" style="font-size:1.3rem;margin-bottom:0.25rem;">Member Registration</h2>
+          <p class="fs-sm text-muted" style="margin-bottom:1rem;">Create a Student or Faculty library account.</p>
+
+          <div id="register-alert"></div>
+
+          <div class="form-grid">
+            <div class="form-group full">
+              <label class="form-label" for="reg-name">Full Name</label>
+              <input type="text" id="reg-name" class="form-control" placeholder="e.g. Kiran Kumar" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-role">Role</label>
+              <select id="reg-role" class="form-select">
+                <option value="student">Student</option>
+                <option value="faculty">Faculty</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-dept">Department</label>
+              <select id="reg-dept" class="form-select">
+                <option value="CSE">CSE</option>
+                <option value="AI&ML">AI &amp; ML</option>
+                <option value="IT">IT</option>
+                <option value="ECE">ECE</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-code" id="reg-code-label">Roll Number</label>
+              <input type="text" id="reg-code" class="form-control" placeholder="25RSR1A0501" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="reg-phone">Phone</label>
+              <input type="tel" id="reg-phone" class="form-control" placeholder="+91 98765 00000">
+            </div>
+            <div class="form-group full">
+              <label class="form-label" for="reg-email">Email</label>
+              <input type="email" id="reg-email" class="form-control" placeholder="name@rsr.edu" required>
+            </div>
+            <div class="form-group full">
+              <label class="form-label" for="reg-password">Password (min 6 chars)</label>
+              <input type="password" id="reg-password" class="form-control" placeholder="Create password" required>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;margin-top:1rem;">Register &amp; Sign In</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    (() => {
+      AppShell.initTheme();
+      const themeBtn = document.querySelector("[data-theme-toggle]");
+      if (themeBtn) {
+        themeBtn.innerHTML = Storage.getTheme() === "dark" ? Utils.Icons.sun : Utils.Icons.moon;
+        themeBtn.addEventListener("click", AppShell.toggleTheme);
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const loginAlert = document.getElementById("login-alert");
+
+      if (params.get("loggedout") === "1") {
+        loginAlert.innerHTML = `<div class="alert alert-success">You have been securely logged out.</div>`;
+      } else if (params.get("auth") === "required") {
+        loginAlert.innerHTML = `<div class="alert alert-warning">Please sign in to access that protected page.</div>`;
+      }
+
+      // Show current session banner if already logged in
+      const activeSession = Storage.getSession();
+      const sessionBanner = document.getElementById("active-session-banner");
+      if (activeSession) {
+        sessionBanner.innerHTML = `
+          <div class="alert alert-info" style="justify-content:space-between;align-items:center;gap:0.75rem;">
+            <div class="fs-xs">
+              Signed in as <strong>${Utils.escapeHtml(activeSession.name)}</strong> (${Utils.escapeHtml(activeSession.role)}).
+            </div>
+            <div style="display:flex;gap:0.4rem;">
+              <a href="${Auth.getDashboardPath(activeSession.role)}" class="btn btn-primary btn-sm">Dashboard</a>
+              <button type="button" class="btn btn-danger btn-sm" id="banner-logout-btn">Logout</button>
+            </div>
+          </div>
+        `;
+        document.getElementById("banner-logout-btn").addEventListener("click", () => Auth.logout());
+      }
+
+      const tabLogin = document.getElementById("tab-login-btn");
+      const tabReg = document.getElementById("tab-register-btn");
+      const loginForm = document.getElementById("login-form");
+      const regForm = document.getElementById("register-form");
+
+      function switchTab(mode) {
+        const isLogin = mode === "login";
+        tabLogin.classList.toggle("active", isLogin);
+        tabReg.classList.toggle("active", !isLogin);
+        loginForm.style.display = isLogin ? "block" : "none";
+        regForm.style.display = isLogin ? "none" : "block";
+      }
+
+      if (params.get("tab") === "register") switchTab("register");
+
+      const roleParam = params.get("role");
+      if (roleParam && ["student", "faculty", "librarian", "admin"].includes(roleParam)) {
+        document.getElementById("login-role").value = roleParam;
+      }
+
+      tabLogin.addEventListener("click", () => switchTab("login"));
+      tabReg.addEventListener("click", () => switchTab("register"));
+
+      document.getElementById("reg-role").addEventListener("change", (e) => {
+        const lbl = document.getElementById("reg-code-label");
+        const inp = document.getElementById("reg-code");
+        if (e.target.value === "faculty") {
+          lbl.textContent = "Employee ID";
+          inp.placeholder = "RSR-FAC-201";
+        } else {
+          lbl.textContent = "Roll Number";
+          inp.placeholder = "25RSR1A0501";
+        }
+      });
+
+      loginForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const selectedRole = document.getElementById("login-role").value;
+        const email = document.getElementById("login-email").value.trim();
+        const pass = document.getElementById("login-password").value;
+
+        if (!email || !pass) {
+          loginAlert.innerHTML = `<div class="alert alert-danger">Please enter both email and password.</div>`;
+          return;
+        }
+        const res = Auth.login(email, pass);
+        if (!res.ok) {
+          loginAlert.innerHTML = `<div class="alert alert-danger">${Utils.escapeHtml(res.error)}</div>`;
+          return;
+        }
+        if (res.user.role !== selectedRole) {
+          Storage.setSession(null);
+          loginAlert.innerHTML = `<div class="alert alert-danger">Role mismatch: this account belongs to <strong>${Utils.escapeHtml(res.user.role)}</strong>, not ${Utils.escapeHtml(selectedRole)}.</div>`;
+          return;
+        }
+        window.location.href = Auth.getDashboardPath(res.user.role);
+      });
+
+      document.querySelectorAll("[data-fill-role]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("login-role").value = btn.dataset.fillRole;
+          document.getElementById("login-email").value = btn.dataset.email;
+          document.getElementById("login-password").value = "password123";
+          loginAlert.innerHTML = `<div class="alert alert-info">Demo credentials filled for <strong>${Utils.escapeHtml(btn.dataset.fillRole)}</strong>. Click Sign In to continue.</div>`;
+        });
+      });
+
+      regForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const alertBox = document.getElementById("register-alert");
+        const name = document.getElementById("reg-name").value.trim();
+        const role = document.getElementById("reg-role").value;
+        const department = document.getElementById("reg-dept").value;
+        const code = document.getElementById("reg-code").value.trim();
+        const phone = document.getElementById("reg-phone").value.trim();
+        const email = document.getElementById("reg-email").value.trim();
+        const password = document.getElementById("reg-password").value;
+
+        if (!name || !email || !code || password.length < 6) {
+          alertBox.innerHTML = `<div class="alert alert-danger">Complete all required fields (password min 6 chars).</div>`;
+          return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          alertBox.innerHTML = `<div class="alert alert-danger">Enter a valid email address.</div>`;
+          return;
+        }
+
+        const res = Auth.register({ name, email, password, role, department, code, phone });
+        if (!res.ok) {
+          alertBox.innerHTML = `<div class="alert alert-danger">${Utils.escapeHtml(res.error)}</div>`;
+          return;
+        }
+        window.location.href = Auth.getDashboardPath(res.user.role);
+      });
+    })();
+  </script>
+</body>
+</html>

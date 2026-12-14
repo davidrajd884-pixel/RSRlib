@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RSRlib — Smart College Library | RSR Engineering College</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/landing.css">
+</head>
+<body data-root=".">
+  <header class="landing-nav">
+    <div class="landing-container landing-nav-inner">
+      <a href="index.html" class="brand-lockup">
+        <img src="assets/logo.svg" alt="RSRlib Logo">
+        <div>
+          <span>RSR<span class="text-gradient">lib</span></span>
+          <span class="fs-xs text-muted" style="display:block;font-weight:500;line-height:1;">RSR Engineering College</span>
+        </div>
+      </a>
+
+      <nav class="landing-links" aria-label="Landing Navigation">
+        <a href="#catalog">Catalog</a>
+        <a href="#portals">Portals</a>
+      </nav>
+
+      <div style="display:flex;align-items:center;gap:0.65rem;">
+        <button class="icon-btn" data-theme-toggle title="Toggle Theme" aria-label="Toggle Theme"></button>
+        <div id="landing-auth-actions" style="display:flex;gap:0.6rem;">
+          <a href="auth.html" class="btn btn-secondary btn-sm">Sign In</a>
+          <a href="auth.html?tab=register" class="btn btn-primary btn-sm">Register</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Clean Hero Section -->
+    <section class="hero-section">
+      <div class="landing-container hero-grid">
+        <div class="fade-up">
+          <div class="hero-pill">
+            <span>RSR Engineering College • Smart Library</span>
+          </div>
+          <h1 class="hero-title">
+            Your Knowledge.<br>
+            Your Library.<br>
+            <span class="text-gradient">One Smart Platform.</span>
+          </h1>
+          <p class="hero-desc">
+            A clean, fast library management system for Students, Faculty, Librarians, and Administrators.
+          </p>
+          <div class="hero-cta">
+            <a href="auth.html" class="btn btn-primary btn-lg">Open Portal</a>
+            <a href="#catalog" class="btn btn-secondary btn-lg">Browse Books</a>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <img src="assets/hero-illustration.svg" alt="RSRlib Dashboard Preview">
+        </div>
+      </div>
+    </section>
+
+    <!-- Simple Live Catalog -->
+    <section id="catalog" class="section-block" style="padding-top:2rem;">
+      <div class="landing-container">
+        <div class="card" style="margin-bottom:1.25rem;">
+          <div class="toolbar" style="margin-bottom:0;">
+            <div class="toolbar-group">
+              <div class="search-box">
+                <span id="landing-search-icon"></span>
+                <input type="text" id="landing-search" class="form-control" placeholder="Search books by title, author, or department...">
+              </div>
+              <select id="landing-dept" class="form-select" style="max-width:175px;">
+                <option value="ALL">All Departments</option>
+                <option value="CSE">CSE</option>
+                <option value="AI&ML">AI &amp; ML</option>
+                <option value="IT">IT</option>
+              </select>
+            </div>
+            <a href="pages/books.html" class="btn btn-primary btn-sm">Full Catalog</a>
+          </div>
+        </div>
+
+        <div class="books-grid" id="landing-books-grid"></div>
+      </div>
+    </section>
+
+    <!-- Simple Role Quick Access -->
+    <section id="portals" class="section-block" style="padding-top:2rem;">
+      <div class="landing-container">
+        <div class="section-header" style="margin-bottom:1.75rem;">
+          <h2 class="section-title">Quick Portal Access</h2>
+          <p class="text-secondary fs-sm">Select a role to enter the system.</p>
+        </div>
+
+        <div class="role-showcase">
+          <div class="card card-hover">
+            <span class="badge badge-primary" style="margin-bottom:0.65rem;">Admin</span>
+            <h3 class="fw-700" style="margin-bottom:0.35rem;">Admin Portal</h3>
+            <p class="fs-sm text-secondary" style="margin-bottom:1rem;">Manage books, members, reports, and rules.</p>
+            <button class="btn btn-primary btn-sm" data-quick-role="admin">Open Admin</button>
+          </div>
+          <div class="card card-hover">
+            <span class="badge badge-info" style="margin-bottom:0.65rem;">Librarian</span>
+            <h3 class="fw-700" style="margin-bottom:0.35rem;">Librarian Desk</h3>
+            <p class="fs-sm text-secondary" style="margin-bottom:1rem;">Issue books, returns, and fine payments.</p>
+            <button class="btn btn-primary btn-sm" data-quick-role="librarian">Open Librarian</button>
+          </div>
+          <div class="card card-hover">
+            <span class="badge badge-success" style="margin-bottom:0.65rem;">Student</span>
+            <h3 class="fw-700" style="margin-bottom:0.35rem;">Student Portal</h3>
+            <p class="fs-sm text-secondary" style="margin-bottom:1rem;">View borrowed books, fines, and reserve.</p>
+            <button class="btn btn-primary btn-sm" data-quick-role="student">Open Student</button>
+          </div>
+          <div class="card card-hover">
+            <span class="badge badge-warning" style="margin-bottom:0.65rem;">Faculty</span>
+            <h3 class="fw-700" style="margin-bottom:0.35rem;">Faculty Hub</h3>
+            <p class="fs-sm text-secondary" style="margin-bottom:1rem;">Track 30-day loans and reservations.</p>
+            <button class="btn btn-primary btn-sm" data-quick-role="faculty">Open Faculty</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="landing-footer">
+    <div class="landing-container" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;">
+      <div style="display:flex;align-items:center;gap:0.65rem;">
+        <img src="assets/logo.svg" alt="RSRlib" style="width:28px;height:28px;">
+        <strong class="fs-sm">RSRlib — Your Knowledge. Your Library. One Smart Platform.</strong>
+      </div>
+      <div class="fs-xs text-muted">&copy; 2026 RSR Engineering College</div>
+    </div>
+  </footer>
+
+  <script src="assets/book-covers.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/landing.js"></script>
+</body>
+</html>

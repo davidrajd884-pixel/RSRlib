@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Dashboard — RSRlib</title>
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/landing.css">
+</head>
+<body data-root=".." data-allowed-roles="student">
+  <div class="app-shell" id="app-shell">
+    <section class="stats-grid" id="dashboard-kpis"></section>
+
+    <section class="grid-asymmetric">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">My Borrowed Books</h2>
+          <a href="books.html" class="btn btn-primary btn-sm">Browse Books</a>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Book Title</th>
+                <th>Due Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="member-loans-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Notices</h2>
+          <a href="notifications.html" class="btn btn-ghost btn-sm">All &rarr;</a>
+        </div>
+        <div id="member-notifs"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="../js/storage.js"></script>
+  <script src="../js/utils.js"></script>
+  <script src="../js/charts.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/app.js"></script>
+  <script src="../js/dashboards.js"></script>
+  <script>
+    const user = AppShell.initApp({
+      pageId: "student-dashboard",
+      pageTitle: "Student Dashboard",
+      pageSubtitle: "Your borrowed books, reservations, and fines."
+    });
+    if (user) Dashboards.renderMemberDashboard(user, "student");
+  </script>
+</body>
+</html>
